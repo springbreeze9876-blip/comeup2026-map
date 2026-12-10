@@ -142,6 +142,7 @@ function paint() {
   const shown = on.has('route') ? '' : 'none';
   $('#route').style.display = shown;
   nums.forEach(n => (n.style.display = shown));
+  if (cur) select(cur, false); // 선택된 부스 제목의 동선 표시도 같이 갱신
 }
 
 // 부스 선택
@@ -151,17 +152,20 @@ const coHtml = c => `<div class="co"><div class="n">${esc(c.ko)}${chips(c)}</div
   + (c.en ? `<div class="e">${esc(c.en)}</div>` : '')
   + (c.desc ? `<div class="d">${esc(c.desc)}</div>` : '')
   + (c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.url)}</a>` : '') + '</div>';
-function select(b) {
+let cur = null;
+function select(b, jump = true) {
+  cur = b;
   document.querySelectorAll('.booth.sel').forEach(e => e.classList.remove('sel'));
   const list = (byBooth[b] || []).slice().sort((a, c) => c.tags.length - a.tags.length);
-  const stop = D.route.indexOf(b);
-  $('#detail').innerHTML = `<div class="card"><h2>부스 ${b} · ${list.length}개사${stop >= 0 ? ` · 동선 ${stop + 1}번` : ''}</h2>`
+  // 동선 순번은 '명함 수집 동선'을 켰을 때만 표시
+  const stop = $('[data-f="route"]').checked ? D.route.indexOf(b) : -1;
+  $('#detail').innerHTML = `<div class="card"><h2>부스 ${b} · ${list.length}개사${stop >= 0 ? ` · 명함 동선 ${stop + 1}번째` : ''}</h2>`
     + (list.length ? list.map(coHtml).join('') : '<p class="hint">출전사 정보 없음</p>')
     + (els[b] ? '' : '<p class="hint">이 부스는 배치도 좌표가 없음</p>') + '</div>';
-  $('#side').scrollTop = 0;
-  if (els[b]) {
-    els[b].classList.add('sel');
-    els[b].scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+  if (els[b]) els[b].classList.add('sel');
+  if (jump) {
+    $('#side').scrollTop = 0;
+    if (els[b]) els[b].scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
   }
 }
 const item = (b, text) => `<div class="item" data-b="${b}"><span class="b">${b}</span><span>${text}</span></div>`;
