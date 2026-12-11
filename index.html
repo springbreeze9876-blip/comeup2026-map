@@ -11,7 +11,7 @@
 body { margin:0; height:100vh; display:flex; background:var(--bg); color:#e8ecf3;
   font:14px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
 #mapbox { flex:1; position:relative; overflow:hidden; }
-#mapwrap { position:absolute; inset:0; overflow:auto; }
+#mapwrap { position:absolute; inset:0; overflow:auto; touch-action:pan-x pan-y; } /* 두 손가락 확대는 페이지 대신 지도만 */
 #map { position:relative; width:100%; }
 #map img { display:block; width:100%; user-select:none; -webkit-user-drag:none; }
 .booth { position:absolute; border:1.5px solid transparent; border-radius:2px; cursor:pointer; }
@@ -238,29 +238,53 @@ if (D.noCoords.length) {
 }
 $('#lists').innerHTML = html;
 
-// 확대 (휴대폰은 3배로 시작)
-let z = innerWidth < 800 ? 3 : 1;
-function zoom(v) {
+// 확대·축소: 기준점(fx, fy, 지도 화면 안 좌표) 아래의 지점이 그대로 있게. 버튼은 화면 가운데 기준
+const wrap = $('#mapwrap'), img = map.querySelector('img');
+let z = 1;
+function zoom(v, fx = wrap.clientWidth / 2, fy = wrap.clientHeight / 2) {
+  const rx = (wrap.scrollLeft + fx) / map.offsetWidth, ry = (wrap.scrollTop + fy) / (map.offsetHeight || 1);
   z = Math.min(5, Math.max(1, v));
   map.style.width = z * 100 + '%';
-  const s = $('.booth.sel');
-  if (s) s.scrollIntoView({ block: 'center', inline: 'center' });
+  wrap.scrollLeft = rx * map.offsetWidth - fx;
+  wrap.scrollTop = ry * map.offsetHeight - fy;
 }
 $('#zoom').onclick = e => {
   const k = e.target.closest('[data-z]')?.dataset.z;
   if (k) zoom(k === 'in' ? z * 1.5 : k === 'out' ? z / 1.5 : 1);
 };
-zoom(z);
+
+// 두 손가락(핀치)으로 지도만 확대·축소. 노트북 트랙패드 핀치(ctrl+휠)도 같이 처리
+let pinch = null;
+const touchDist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+wrap.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = { d: touchDist(e.touches), z }; }, { passive: true });
+wrap.addEventListener('touchmove', e => {
+  if (!pinch || e.touches.length !== 2) return;
+  e.preventDefault();
+  const r = wrap.getBoundingClientRect();
+  const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
+  const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+  zoom(pinch.z * touchDist(e.touches) / pinch.d, mx, my);
+}, { passive: false });
+wrap.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+wrap.addEventListener('gesturestart', e => e.preventDefault()); // 아이폰 사파리의 페이지 전체 확대 막기
+wrap.addEventListener('wheel', e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  const r = wrap.getBoundingClientRect();
+  zoom(z * Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
 paint();
 
-// 처음 위치: 입구 → 1번 부스 구간이 화면에 들어오게. 휴대폰은 그 구간 높이에 맞춰 2~3배로 확대
-const wrap = $('#mapwrap'), img = map.querySelector('img');
+// 처음 위치: 입구 → 1번 부스 구간이 화면에 들어오게.
+// 휴대폰은 그 구간 높이에 맞춘 배율(2~3배)에서 축소 버튼을 한 번 누른 상태로 시작
 function showStart() {
   const [ex, ey] = D.gates['입구'], [fx, fy] = center(D.route[0]);
+  let v = 1;
   if (innerWidth < 800) {
     const h1 = wrap.clientWidth * img.naturalHeight / img.naturalWidth;
-    zoom(Math.min(3, Math.max(2, 0.9 * wrap.clientHeight / (Math.abs(ey - fy) / 100 * h1))));
+    v = Math.min(3, Math.max(2, 0.9 * wrap.clientHeight / (Math.abs(ey - fy) / 100 * h1))) / 1.5;
   }
+  zoom(v);
   wrap.scrollLeft = (ex + fx) / 200 * map.offsetWidth - wrap.clientWidth / 2;
   wrap.scrollTop = (ey + fy) / 200 * map.offsetHeight - wrap.clientHeight / 2;
 }
