@@ -65,7 +65,7 @@ h2 { font-size:14px; margin:0 0 6px; display:flex; align-items:center; gap:6px; 
 .hint { color:#8b95a7; margin:0; }
 @media (max-width:800px) {
   body { flex-direction:column; }
-  #mapbox { flex:none; height:58vh; }
+  #mapbox { flex:none; height:50vh; }
   #side { width:auto; flex:1; border-left:0; border-top:1px solid var(--line); }
 }
 </style>
@@ -252,6 +252,19 @@ $('#zoom').onclick = e => {
 };
 zoom(z);
 paint();
+
+// 처음 위치: 입구 → 1번 부스 구간이 화면에 들어오게. 휴대폰은 그 구간 높이에 맞춰 2~3배로 확대
+const wrap = $('#mapwrap'), img = map.querySelector('img');
+function showStart() {
+  const [ex, ey] = D.gates['입구'], [fx, fy] = center(D.route[0]);
+  if (innerWidth < 800) {
+    const h1 = wrap.clientWidth * img.naturalHeight / img.naturalWidth;
+    zoom(Math.min(3, Math.max(2, 0.9 * wrap.clientHeight / (Math.abs(ey - fy) / 100 * h1))));
+  }
+  wrap.scrollLeft = (ex + fx) / 200 * map.offsetWidth - wrap.clientWidth / 2;
+  wrap.scrollTop = (ey + fy) / 200 * map.offsetHeight - wrap.clientHeight / 2;
+}
+if (img.complete && img.naturalWidth) showStart(); else img.onload = showStart;
 </script>
 </body>
 </html>
